@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pulsadores</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#14b8a6;--ink:#0f2147;--cream:#f4fbff;--accent:#7c3aed;--soft:#c9f3ee}
+*{box-sizing:border-box}
+body{margin:0;font-family:Fredoka,system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:16px}
+main{max-width:480px;margin:auto}
+h1{font-size:2.6rem;margin:8px 0;text-align:center}
+h2{margin:0 0 8px}
+.card{background:var(--cream);border-radius:22px;padding:18px;margin:16px 0}
+.dark{background:var(--ink);color:#fff}
+.purple{background:var(--accent);color:#fff}
+label{display:block;font-weight:600;margin-top:10px}
+input,select{font:inherit;width:100%;padding:12px;border:2px solid var(--ink);border-radius:12px;background:#fff;color:var(--ink);margin-top:4px}
+button{font:inherit;font-weight:600;border:2px solid var(--ink);border-radius:12px;padding:11px 18px;margin:6px 4px 0 0;background:#fff;color:var(--ink);cursor:pointer}
+button.main{background:var(--accent);border-color:var(--accent);color:#fff}
+button.wide{width:100%}
+.hide{display:none!important}
+.small{font-size:.9rem;opacity:.85}
+#scores{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin-top:12px}
+.score{background:var(--cream);color:var(--ink);border-radius:12px;padding:8px;border-bottom:6px solid var(--c);overflow:hidden}
+.score b{display:block;font-size:1.6rem}
+.score button{padding:0 10px;margin:2px 2px 0 0}
+#qr{display:inline-block;background:#fff;padding:10px}
+.phone{background:var(--soft);border:6px solid var(--ink);border-radius:28px;padding:18px;text-align:center}
+#buzz{--hi:#ff9a9a;--mid:#e11d48;--lo:#7f0f2a;--glow:transparent;position:relative;border:16px solid #101a38;border-radius:50%;width:min(68vw,270px);height:min(68vw,270px);padding:0;margin:26px auto;display:block;background:radial-gradient(circle at 50% 40%,var(--hi),var(--mid) 45%,var(--lo));box-shadow:0 14px 0 6px #0a1128,inset 0 -18px 28px #0007,0 0 50px 18px var(--glow);color:#fff;font-size:1.8rem;touch-action:manipulation}
+#buzz::after{content:"";position:absolute;top:8%;left:22%;width:56%;height:26%;border-radius:50%;background:linear-gradient(#fffc,#fff0)}
+#buzz:active:enabled{transform:translateY(10px)}
+#buzz:disabled{--hi:#8b7a9e;--mid:#4a2f55;--lo:#23132e}
+#buzz.win{--hi:#c9ffd3;--mid:#22e055;--lo:#08752a;--glow:#2dff6ab3;transform:translateY(10px)}
+#buzz.queue{color:#2b1d00;--hi:#fffbd0;--mid:#ffd60a;--lo:#a87400;--glow:#ffd60a99;transform:translateY(10px)}
+.good{background:#15803d!important;color:#fff;animation:pop .45s}
+.bad{background:#be123c!important;color:#fff;animation:shake .45s}
+@keyframes pop{50%{transform:scale(1.07)}}
+@keyframes shake{20%,60%{transform:translateX(-12px)}40%,80%{transform:translateX(12px)}}
+.confetti{position:fixed;top:-20px;width:10px;height:16px;pointer-events:none;animation:fall 1.8s ease-in forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+.hero{width:130px;height:130px;margin:12px auto;border-radius:50%;border:12px solid #101a38;background:radial-gradient(circle at 38% 30%,#fff9,#e11d48 35%,#7f0f2a);box-shadow:0 10px 0 #0a1128}
+</style>
+</head>
+<body>
+<main>
+
+<section id="home">
+  <div class="hero"></div>
+  <h1>Pulsadores</h1>
+  <div class="card">
+    <h2>Entrar a jugar</h2>
+    <label>Código <input id="code" autocapitalize="none" maxlength="6"></label>
+    <label>Contraseña <input id="pass" maxlength="12"></label>
+    <label>Tu nombre <input id="name" maxlength="16"></label>
+    <label id="teamBox" class="hide">Equipo <select id="team"></select></label>
+    <button id="enter" class="main wide">Entrar a jugar</button>
+    <p id="joinMsg"></p>
+  </div>
+  <div id="createCard" class="card">
+    <h2>Armar la sala</h2>
+    <label>Juego <select id="game"><option value="song">Adiviná la canción</option><option value="free">Pulsador libre</option></select></label>
+    <label id="listBox">Link de tu playlist de Spotify <input id="playlist" placeholder="https://open.spotify.com/playlist/..."></label>
+    <label>Modo <select id="mode"><option value="0">Individual</option><option value="2">2 equipos</option><option value="3">3 equipos</option></select></label>
+    <label>Contraseña para tu grupo <input id="newPass" maxlength="12"></label>
+    <button id="create" class="main wide">Crear sala</button>
+    <p id="createMsg"></p>
+  </div>
+</section>
+
+<section id="host" class="hide">
+  <div id="invite" class="card">
+    <h2>Invitá a tus amigos</h2>
+    <p>Código: <b id="showCode"></b> · Contraseña: <b id="showPass"></b></p>
+    <div id="qr"></div><br>
+    <button id="copy">Copiar invitación</button>
+    <p id="status">Conectando…</p>
+  </div>
+  <div id="board" class="card dark">
+    <div id="round" class="small"></div>
+    <h1 id="title"></h1>
+    <div id="sub"></div>
+    <div id="scores"></div>
+  </div>
+  <button id="go" class="main wide"></button>
+  <div id="judge" class="hide">
+    <button id="yes" class="wide good">✔ Acertó (+1)</button>
+    <button id="no" class="wide bad">✘ No era (−1)</button>
+  </div>
+  <button id="nobody" class="wide hide">Nadie la sacó</button>
+  <div id="music" class="card">
+    <h2>🎵 Música</h2>
+    <p class="small">Elegí el tema en la lista. Si mostrás esta pantalla a todos, se va a ver el título.</p>
+    <div id="player"></div>
+    <button id="toggle">⏯ Play / Pausa</button>
+  </div>
+  <button id="end">Cerrar sala</button>
+</section>
+
+<section id="play" class="hide">
+  <h1 id="who"></h1>
+  <div id="phone" class="phone">
+    <h2 id="pTitle">Conectando…</h2>
+    <div id="pSub"></div>
+    <button id="buzz" disabled aria-label="Pulsar">PULSAR</button>
+    <div id="pPoints"></div>
+  </div>
+</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const TEAMS = ['Rojo', 'Azul', 'Verde'];
+const COLORS = ['#e11d48', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2'];
+const PREFIX = 'pulsadores-fam-';
+const params = new URLSearchParams(location.search);
+const show = id => ['home','host','play'].forEach(s => $(s).classList.toggle('hide', s !== id));
+const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+/* ---------- SONIDOS Y ANIMACIONES ---------- */
+let audio;
+function unlock() {
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch {}
+}
+document.addEventListener('click', unlock, true);
+const SOUNDS = { buzz: [520, 780], good: [523, 659, 784, 1047], bad: [180, 120], none: [392, 330, 262], go: [440, 880] };
+function sound(name) {
+  if (!audio) return;
+  SOUNDS[name].forEach((f, i) => {
+    const t = audio.currentTime + i * .11, o = audio.createOscillator(), g = audio.createGain();
+    o.type = name === 'bad' ? 'sawtooth' : 'square';
+    o.frequency.value = f;
+    g.gain.setValueAtTime(.2, t);
+    g.gain.exponentialRampToValueAtTime(.001, t + .3);
+    o.connect(g); g.connect(audio.destination);
+    o.start(t); o.stop(t + .3);
+  });
+}
+function confetti() {
+  for (let i = 0; i < 70; i++) {
+    const c = document.createElement('i');
+    c.className = 'confetti';
+    c.style.left = Math.random() * 100 + 'vw';
+    c.style.background = COLORS[i % 6];
+    c.style.animationDelay = Math.random() * .5 + 's';
+    document.body.append(c);
+    setTimeout(() => c.remove(), 2500);
+  }
+}
+function flash(el, cls) {
+  el.classList.remove('good', 'bad');
+  if (cls) { void el.offsetWidth; el.classList.add(cls); }
+}
+
+/* ---------- SPOTIFY ---------- */
+let spotify, spotifyApi, pendingUri, started = false;
+const playlistUri = link => {
+  const m = link.match(/(playlist|album)[\/:]([A-Za-z0-9]{22})/);
+  return m ? 'spotify:' + m[1] + ':' + m[2] : null;
+};
+function createPlayer() {
+  if (!spotifyApi || !pendingUri) return;
+  const el = document.createElement('div');
+  $('player').append(el);
+  spotifyApi.createController(el, { uri: pendingUri, width: '100%', height: 352 }, c => spotify = c);
+  pendingUri = null;
+}
+window.onSpotifyIframeApiReady = api => { spotifyApi = api; createPlayer(); };
+function startMusic(uri) {
+  pendingUri = uri;
+  const s = document.createElement('script');
+  s.src = 'https://open.spotify.com/embed/iframe-api/v1';
+  document.body.append(s);
+  createPlayer();
+}
+function play() {
+  if (!spotify) return;
+  started ? spotify.resume() : spotify.play();
+  started = true;
+}
+
+/* ---------- ANIMADOR ---------- */
+function startHost(state) {
+  show('host');
+  const song = state.game === 'song';
+  const conns = {};
+  let queue = [], out = [], phase = 'idle', last = '';
+  const persist = () => save('host', state);
+  persist();
+  const url = location.origin + location.pathname + '?sala=' + state.code;
+  $('showCode').textContent = state.code;
+  $('showPass').textContent = state.pass;
+  new QRCode($('qr'), { text: url, width: 180, height: 180 });
+  $('copy').onclick = () => navigator.clipboard.writeText('Entrá a jugar: ' + url + ' · Contraseña: ' + state.pass)
+    .then(() => $('copy').textContent = '¡Copiada!');
+  $('music').classList.toggle('hide', !song);
+  if (song) startMusic(playlistUri(state.playlist));
+  $('toggle').onclick = () => spotify && spotify.togglePlay();
+
+  const key = p => state.mode ? 't' + p.team : p.id;
+  const label = id => {
+    const p = state.players[id];
+    return p.name + (state.mode ? ' (' + TEAMS[p.team] + ')' : '');
+  };
+
+  function renderScores() {
+    const list = state.mode
+      ? TEAMS.slice(0, state.mode).map((t, i) => ({ key: 't' + i, name: 'Equipo ' + t, color: COLORS[i] }))
+      : Object.values(state.players).map((p, i) => ({ key: p.id, name: p.name, color: COLORS[i % 6] }));
+    $('scores').replaceChildren(...list.map(e => {
+      const d = document.createElement('div');
+      d.className = 'score';
+      d.style.setProperty('--c', e.color);
+      const n = document.createElement('span'), pts = document.createElement('b');
+      n.textContent = e.name;
+      pts.textContent = state.scores[e.key] || 0;
+      d.append(n, pts);
+      [['−', -1], ['+', 1]].forEach(([t, v]) => {
+        const b = document.createElement('button');
+        b.textContent = t;
+        b.onclick = () => { state.scores[e.key] = (state.scores[e.key] || 0) + v; persist(); update(); };
+        d.append(b);
+      });
+      return d;
+    }));
+  }
+
+  function update() {
+    const views = {
+      idle: ['Todo listo', song ? 'Subí el volumen y dale play.' : 'Hacé la pregunta y habilitá.'],
+      open: ['¡Pulsen!', song ? 'La canción está sonando.' : 'El primero que toca, responde.'],
+      answer: ['¡' + (queue[0] ? label(queue[0]) : '') + '!', queue.length > 1 ? 'Después: ' + queue.slice(1).map(label).join(', ') : 'Tiene que responder.'],
+      wrong: ['No era', last + ' pierde un punto. ¿Quién más?'],
+      won: ['¡Acertó!', last + ' suma un punto.'],
+      none: ['Nadie la sacó', 'A la próxima.']
+    };
+    $('round').textContent = (song ? 'Canción ' : 'Pregunta ') + state.round;
+    [$('title').textContent, $('sub').textContent] = views[phase];
+    const over = phase === 'won' || phase === 'none';
+    $('go').classList.toggle('hide', !(phase === 'idle' || over));
+    $('go').textContent = over ? (song ? 'Siguiente canción' : 'Siguiente pregunta') : (song ? 'Que suene la canción' : 'Habilitar pulsadores');
+    $('judge').classList.toggle('hide', phase !== 'answer');
+    $('nobody').classList.toggle('hide', !(phase === 'open' || phase === 'wrong'));
+    $('status').textContent = Object.keys(conns).length + ' conectados';
+    renderScores();
+    Object.entries(conns).forEach(([id, c]) => {
+      const p = state.players[id], k = key(p);
+      const place = queue.findIndex(q => key(state.players[q]) === k) + 1;
+      let me = 'wait';
+      if (phase === 'won') me = k === state.winner ? 'won' : 'over';
+      else if (phase === 'none') me = 'over';
+      else if (out.includes(k)) me = 'out';
+      else if (place) me = place === 1 ? 'first' : 'queue';
+      else if (phase !== 'idle') me = 'ready';
+      c.send({ type: 'state', me, place, points: state.scores[k] || 0 });
+    });
+  }
+
+  function set(p, cls) { phase = p; flash($('board'), cls); update(); }
+
+  $('go').onclick = () => {
+    if (phase === 'won' || phase === 'none') { state.round++; persist(); queue = []; out = []; set('idle'); return; }
+    sound('go'); play(); set('open');
+  };
+  $('yes').onclick = () => {
+    const id = queue[0], k = key(state.players[id]);
+    state.scores[k] = (state.scores[k] || 0) + 1;
+    state.winner = k; last = label(id); persist();
+    sound('good'); confetti(); play(); set('won', 'good');
+  };
+  $('no').onclick = () => {
+    const id = queue.shift(), k = key(state.players[id]);
+    state.scores[k] = (state.scores[k] || 0) - 1;
+    out.push(k); last = label(id); persist();
+    sound('bad');
+    if (queue.length) return set('answer', 'bad');
+    play(); set('wrong', 'bad');
+  };
+  $('nobody').onclick = () => { queue = []; sound('none'); set('none'); };
+
+  const peer = new Peer(PREFIX + state.code);
+  peer.on('open', update);
+  peer.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.reconnect(), 1000));
+  peer.on('error', e => {
+    $('status').textContent = e.type === 'unavailable-id' ? 'La sala sigue ocupada. Esperá un minuto y recargá.' : 'Problema de conexión (' + e.type + ')';
+  });
+  peer.on('connection', conn => {
+    let id;
+    conn.on('data', d => {
+      if (d.type === 'hello') {
+        if (d.pass !== state.pass) return conn.send({ type: 'bad' });
+        id = String(d.id);
+        const team = Math.min(Math.max(d.team | 0, 0), Math.max(state.mode - 1, 0));
+        state.players[id] = { id, name: String(d.name).slice(0, 16), team };
+        conns[id] = conn;
+        persist(); update();
+      } else if (d.type === 'buzz' && id && ['open', 'wrong', 'answer'].includes(phase)) {
+        const k = key(state.players[id]);
+        if (out.includes(k) || queue.some(q => key(state.players[q]) === k)) return;
+        queue.push(id);
+        if (queue.length === 1) { sound('buzz'); spotify && spotify.pause(); set('answer'); } else update();
+      }
+    });
+    conn.on('close', () => { if (conns[id] === conn) { delete conns[id]; update(); } });
+  });
+
+  $('end').onclick = () => {
+    if (!confirm('¿Cerrar la sala y borrar puntajes?')) return;
+    save('host', null); peer.destroy(); location.href = location.pathname;
+  };
+  update();
+}
+
+/* ---------- JUGADOR ---------- */
+const PHONE = {
+  wait: ['Atento…', 'Ya viene'], ready: ['¡Pulsá!', 'Si la sabés, tocá'], first: ['¡Sos primero!', 'Respondé ahora'],
+  queue: ['En la fila', ''], out: ['Perdiste un punto', 'Volvés en la próxima'],
+  won: ['¡Acertaste!', 'Sumaste un punto'], over: ['Ronda terminada', 'Preparate para la próxima']
+};
+function startPlayer(me, code) {
+  show('play');
+  $('who').textContent = me.name;
+  let peer, conn, timer, last, dead = false;
+  const offline = () => {
+    if (dead) return;
+    $('buzz').disabled = true; $('buzz').className = '';
+    $('pTitle').textContent = 'Reconectando…';
+    $('pSub').textContent = 'Revisá el código';
+    clearTimeout(timer);
+    timer = setTimeout(connect, 2000);
+  };
+  function connect() {
+    clearTimeout(timer);
+    if (peer) peer.destroy();
+    const p = peer = new Peer();
+    p.on('error', () => p === peer && offline());
+    p.on('open', () => {
+      conn = p.connect(PREFIX + code, { reliable: true });
+      conn.on('open', () => { clearTimeout(timer); conn.send({ type: 'hello', ...me }); });
+      conn.on('close', () => p === peer && offline());
+      conn.on('data', d => {
+        if (d.type === 'bad') {
+          dead = true; peer.destroy(); show('home');
+          $('joinMsg').textContent = 'La contraseña no coincide.';
+          return;
+        }
+        [$('pTitle').textContent, $('pSub').textContent] = PHONE[d.me];
+        if (d.me === 'queue') $('pSub').textContent = 'Llegaste ' + d.place + '°';
+        $('buzz').disabled = d.me !== 'ready';
+        $('buzz').className = d.me === 'first' || d.me === 'won' ? 'win' : d.me === 'queue' ? 'queue' : '';
+        $('pPoints').textContent = 'Puntos: ' + d.points;
+        if (d.me !== last) {
+          flash($('phone'), d.me === 'won' ? 'good' : d.me === 'out' ? 'bad' : '');
+          if (d.me === 'won') { sound('good'); confetti(); }
+          if (d.me === 'out') sound('bad');
+        }
+        last = d.me;
+      });
+    });
+    timer = setTimeout(connect, 10000);
+  }
+  $('buzz').onclick = () => {
+    if (!conn || !conn.open) return offline();
+    $('buzz').disabled = true;
+    sound('buzz');
+    navigator.vibrate && navigator.vibrate(100);
+    conn.send({ type: 'buzz' });
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && (!conn || !conn.open)) connect();
+  });
+  connect();
+}
+
+/* ---------- INICIO ---------- */
+const old = load('player') || {};
+$('name').value = old.name || '';
+$('code').value = params.get('sala') || '';
+$('playlist').value = load('playlist') || '';
+// El último dígito del código es la cantidad de equipos
+function teamOptions() {
+  const n = Number($('code').value.trim().slice(-1)) || 0;
+  $('teamBox').classList.toggle('hide', $('code').value.trim().length !== 6 || !n);
+  $('team').replaceChildren(...TEAMS.slice(0, n).map((t, i) => new Option('Equipo ' + t, i)));
+}
+$('code').oninput = teamOptions;
+teamOptions();
+$('game').onchange = () => $('listBox').classList.toggle('hide', $('game').value !== 'song');
+$('enter').onclick = () => {
+  const code = $('code').value.trim().toLowerCase(), name = $('name').value.trim(), pass = $('pass').value.trim().toLowerCase();
+  if (code.length !== 6 || !name || !pass) return $('joinMsg').textContent = 'Completá código, contraseña y nombre.';
+  const me = { id: old.id || Math.random().toString(36).slice(2), name, pass, team: Number($('team').value) || 0 };
+  save('player', me);
+  startPlayer(me, code);
+};
+$('create').onclick = () => {
+  const game = $('game').value, playlist = $('playlist').value.trim(), pass = $('newPass').value.trim().toLowerCase();
+  if (game === 'song' && !playlistUri(playlist)) return $('createMsg').textContent = 'Pegá un link válido de playlist de Spotify.';
+  if (!pass) return $('createMsg').textContent = 'Elegí una contraseña.';
+  save('playlist', playlist);
+  const mode = Number($('mode').value);
+  const code = Math.random().toString(36).slice(2, 7).padEnd(5, 'x') + mode;
+  startHost({ code, pass, game, playlist, mode, round: 1, players: {}, scores: {} });
+};
+if (params.has('sala')) $('createCard').classList.add('hide');
+else { const saved = load('host'); if (saved && saved.pass) startHost(saved); }
+</script>
+</body>
+</html>
