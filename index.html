@@ -91,7 +91,7 @@ button.wide{width:100%}
     <button id="yes" class="wide good">✔ Acertó (+1)</button>
     <button id="no" class="wide bad">✘ No era</button>
   </div>
-  <div id="clips" class="hide"><button id="clip3" class="wide">▶ Repetir 3 segundos</button><button id="clip5" class="wide">▶ Escuchar 5 segundos</button></div>
+  <div id="clips" class="hide"><button id="clip3" class="wide">▶ Repetir 3 segundos</button><button id="retry" class="wide main">🔄 Reiniciar intentos (2º intento)</button><button id="clip5" class="wide">▶ Escuchar 5 segundos</button></div>
   <button id="nobody" class="wide hide">Nadie la sacó</button>
   <div id="music" class="card">
     <h2>🎵 Música</h2>
@@ -212,7 +212,7 @@ function startHost(state) {
   show('host');
   const song = state.game === 'song';
   const conns = {};
-  let queue = [], out = [], phase = 'idle', last = '';
+  let queue = [], out = [], phase = 'idle', last = '', stage = 1;
   const persist = () => save('host', state);
   persist();
   const url = location.origin + location.pathname + '?sala=' + state.code;
@@ -235,9 +235,10 @@ function startHost(state) {
     persist(); showTrack();
     return loadTrack(state.tracks[state.idx]);
   };
-  $('skip').onclick = () => { advance(); queue = []; out = []; set('idle'); };
+  $('skip').onclick = () => { advance(); queue = []; out = []; stage = 1; set('idle'); };
   $('clip3').onclick = () => clip(3);
-  $('clip5').onclick = () => clip(5);
+  $('clip5').onclick = () => { clip(5); if (phase === 'retry') set('open'); };
+  $('retry').onclick = () => { stopClip(); spotify && spotify.pause(); stage = 2; queue = []; out = []; set('retry'); };
 
   const key = p => state.mode ? 't' + p.team : p.id;
   const label = id => {
@@ -284,6 +285,7 @@ function startHost(state) {
       wrong: ['No era', last + ' no juega hasta la próxima. ¿Quién más?'],
       won: ['¡Acertó!', last + ' suma un punto.'],
       none: ['Nadie la sacó', 'A la próxima.'],
+      retry: ['Segundo intento', 'Todos pueden volver a jugar. Dale a los 5 segundos.'],
       end: ['🏆 ¡Ganó ' + (champ ? champ.name : '') + '!', 'Llegó a ' + GOAL + ' puntos.']
     };
     $('round').textContent = (song ? 'Canción ' : 'Pregunta ') + state.round;
@@ -291,9 +293,13 @@ function startHost(state) {
     const over = phase === 'won' || phase === 'none';
     $('go').classList.toggle('hide', !(phase === 'idle' || over || phase === 'end'));
     $('go').textContent = phase === 'end' ? 'Jugar de nuevo' : song ? 'Que suene la canción' : over ? 'Siguiente pregunta' : 'Habilitar pulsadores';
-    $('clips').classList.toggle('hide', !(song && (phase === 'open' || phase === 'wrong')));
+    const playing = song && ['open', 'wrong', 'retry'].includes(phase);
+    $('clips').classList.toggle('hide', !playing);
+    $('clip3').classList.toggle('hide', stage !== 1);
+    $('retry').classList.toggle('hide', stage !== 1);
+    $('clip5').classList.toggle('hide', stage !== 2);
     $('judge').classList.toggle('hide', phase !== 'answer');
-    $('nobody').classList.toggle('hide', !(phase === 'open' || phase === 'wrong'));
+    $('nobody').classList.toggle('hide', !(phase === 'open' || phase === 'wrong' || phase === 'retry'));
     $('status').textContent = Object.keys(conns).length + ' conectados';
     renderScores();
     const table = standings().sort((a, b) => b.points - a.points);
@@ -304,8 +310,9 @@ function startHost(state) {
       if (phase === 'end') me = k === champ.key ? 'champion' : 'lost';
       else if (phase === 'won') me = k === state.winner ? 'won' : 'over';
       else if (phase === 'none') me = 'over';
-      else if (out.includes(k)) me = 'out';
+      else if (out.includes(k)) me = song && stage === 1 ? 'out1' : 'out';
       else if (place) me = place === 1 ? 'first' : 'queue';
+      else if (phase === 'retry') me = 'again';
       else if (phase !== 'idle') me = 'ready';
       c.send({ type: 'state', me, place, points: state.scores[k] || 0, table: table.map(e => ({ name: e.name, points: e.points, color: e.color, mine: e.key === k })) });
     });
@@ -315,12 +322,13 @@ function startHost(state) {
 
   $('go').onclick = () => {
     if (phase === 'end') {
-      state.scores = {}; state.round = 1; persist(); queue = []; out = [];
+      state.scores = {}; state.round = 1; persist(); queue = []; out = []; stage = 1;
       if (song) advance();
       return set('idle');
     }
     const over = phase === 'won' || phase === 'none';
     if (over) { state.round++; persist(); queue = []; out = []; }
+    stage = 1;
     if (!song) { if (over) return set('idle'); sound('go'); return set('open'); }
     const changed = over && advance();
     clip(3, changed);
@@ -377,7 +385,7 @@ function startHost(state) {
 /* ---------- JUGADOR ---------- */
 const PHONE = {
   wait: ['Atento…', 'Ya viene'], ready: ['¡Pulsá!', 'Si la sabés, tocá'], first: ['¡Sos primero!', 'Respondé ahora'],
-  queue: ['En la fila', ''], out: ['No era', 'Volvés en la próxima'],
+  queue: ['En la fila', ''], out: ['No era', 'Volvés en la próxima'], out1: ['No era', 'Te queda el segundo intento'], again: ['Segundo intento', 'Esperá la canción'],
   won: ['¡Acertaste!', 'Sumaste un punto'], champion: ['🏆 ¡Ganaste!', 'Llegaste a 10'], lost: ['Fin del juego', 'Mirá la tabla'], over: ['Ronda terminada', 'Preparate para la próxima']
 };
 function startPlayer(me, code) {
@@ -421,9 +429,9 @@ function startPlayer(me, code) {
         $('buzz').className = d.me === 'first' || d.me === 'won' || d.me === 'champion' ? 'win' : d.me === 'queue' ? 'queue' : '';
         $('pPoints').textContent = 'Puntos: ' + d.points;
         if (d.me !== last) {
-          flash($('phone'), d.me === 'won' || d.me === 'champion' ? 'good' : d.me === 'out' ? 'bad' : '');
+          flash($('phone'), d.me === 'won' || d.me === 'champion' ? 'good' : d.me === 'out' || d.me === 'out1' ? 'bad' : '');
           if (d.me === 'won' || d.me === 'champion') { sound('good'); confetti(); }
-          if (d.me === 'out') sound('bad');
+          if (d.me === 'out' || d.me === 'out1') sound('bad');
         }
         last = d.me;
       });
