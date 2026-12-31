@@ -16,7 +16,7 @@ h2{margin:0 0 8px}
 .dark{background:var(--ink);color:#fff}
 .purple{background:var(--accent);color:#fff}
 label{display:block;font-weight:600;margin-top:10px}
-input,select{font:inherit;width:100%;padding:12px;border:2px solid var(--ink);border-radius:12px;background:#fff;color:var(--ink);margin-top:4px}
+textarea,input,select{font:inherit;width:100%;padding:12px;border:2px solid var(--ink);border-radius:12px;background:#fff;color:var(--ink);margin-top:4px}
 button{font:inherit;font-weight:600;border:2px solid var(--ink);border-radius:12px;padding:11px 18px;margin:6px 4px 0 0;background:#fff;color:var(--ink);cursor:pointer}
 button.main{background:var(--accent);border-color:var(--accent);color:#fff}
 button.wide{width:100%}
@@ -61,7 +61,7 @@ button.wide{width:100%}
   <div id="createCard" class="card">
     <h2>Armar la sala</h2>
     <label>Juego <select id="game"><option value="song">Adiviná la canción</option><option value="free">Pulsador libre</option></select></label>
-    <label id="listBox">Link de tu playlist de Spotify <input id="playlist" placeholder="https://open.spotify.com/playlist/..."></label>
+    <div id="listBox"><label>Canciones <textarea id="playlist" rows="5" placeholder="Pegá acá los links de las canciones"></textarea></label><p class="small">En Spotify para computadora: abrí tu playlist, Ctrl+A (Cmd+A en Mac), Ctrl+C, y pegá acá.</p><label><input type="checkbox" id="shuffle" checked style="width:auto"> Mezclar el orden</label></div>
     <label>Modo <select id="mode"><option value="0">Individual</option><option value="2">2 equipos</option><option value="3">3 equipos</option></select></label>
     <label>Contraseña para tu grupo <input id="newPass" maxlength="12"></label>
     <button id="create" class="main wide">Crear sala</button>
@@ -88,12 +88,14 @@ button.wide{width:100%}
     <button id="yes" class="wide good">✔ Acertó (+1)</button>
     <button id="no" class="wide bad">✘ No era (−1)</button>
   </div>
+  <div id="clips" class="hide"><button id="clip3" class="wide">▶ Repetir 3 segundos</button><button id="clip5" class="wide">▶ Escuchar 5 segundos</button></div>
   <button id="nobody" class="wide hide">Nadie la sacó</button>
   <div id="music" class="card">
     <h2>🎵 Música</h2>
-    <p class="small">Elegí el tema en la lista. Si mostrás esta pantalla a todos, se va a ver el título.</p>
+    <p class="small" id="track"></p>
     <div id="player"></div>
-    <button id="toggle">⏯ Play / Pausa</button>
+    <button id="toggle">⏯ Tema completo / Pausa</button>
+    <button id="skip">⏭ Saltar canción</button>
   </div>
   <button id="end">Cerrar sala</button>
 </section>
@@ -157,30 +159,47 @@ function flash(el, cls) {
 }
 
 /* ---------- SPOTIFY ---------- */
-let spotify, spotifyApi, pendingUri, started = false;
-const playlistUri = link => {
-  const m = link.match(/(playlist|album)[\/:]([A-Za-z0-9]{22})/);
-  return m ? 'spotify:' + m[1] + ':' + m[2] : null;
-};
+let spotify, spotifyApi, current, started = false, limit = 0, stopTimer, playTimer;
+const trackUris = text => [...new Set([...text.matchAll(/track[\/:]([A-Za-z0-9]{22})/g)].map(m => 'spotify:track:' + m[1]))];
+function stopClip() { clearTimeout(stopTimer); clearTimeout(playTimer); stopTimer = null; limit = 0; }
 function createPlayer() {
-  if (!spotifyApi || !pendingUri) return;
+  if (!spotifyApi || !current || spotify) return;
   const el = document.createElement('div');
-  $('player').append(el);
-  spotifyApi.createController(el, { uri: pendingUri, width: '100%', height: 352 }, c => spotify = c);
-  pendingUri = null;
+  $('player').replaceChildren(el);
+  spotifyApi.createController(el, { uri: current, width: '100%', height: 152 }, c => {
+    spotify = c;
+    // El corte se cuenta desde que la canción realmente empieza a sonar
+    c.addListener('playback_update', e => {
+      const { isPaused, isBuffering, position } = e.data;
+      if (!limit || stopTimer || isPaused || isBuffering || position <= 0 || position >= limit) return;
+      stopTimer = setTimeout(() => { c.pause(); stopClip(); }, limit - position);
+    });
+  });
 }
 window.onSpotifyIframeApiReady = api => { spotifyApi = api; createPlayer(); };
 function startMusic(uri) {
-  pendingUri = uri;
+  current = uri;
   const s = document.createElement('script');
   s.src = 'https://open.spotify.com/embed/iframe-api/v1';
   document.body.append(s);
-  createPlayer();
 }
-function play() {
+function loadTrack(uri) {
+  stopClip();
+  if (uri === current) return false;
+  current = uri; started = false;
+  spotify && spotify.loadUri(uri);
+  return true;
+}
+// Reproduce desde el inicio y corta a los "seconds" segundos
+function clip(seconds, wait) {
+  stopClip();
   if (!spotify) return;
-  started ? spotify.resume() : spotify.play();
-  started = true;
+  const go = () => {
+    limit = seconds * 1000;
+    started ? spotify.restart() : spotify.play();
+    started = true;
+  };
+  wait ? playTimer = setTimeout(go, 900) : go();
 }
 
 /* ---------- ANIMADOR ---------- */
@@ -198,8 +217,22 @@ function startHost(state) {
   $('copy').onclick = () => navigator.clipboard.writeText('Entrá a jugar: ' + url + ' · Contraseña: ' + state.pass)
     .then(() => $('copy').textContent = '¡Copiada!');
   $('music').classList.toggle('hide', !song);
-  if (song) startMusic(playlistUri(state.playlist));
-  $('toggle').onclick = () => spotify && spotify.togglePlay();
+  const showTrack = () => $('track').textContent = 'Tema ' + (state.idx + 1) + ' de ' + state.tracks.length;
+  if (song) { startMusic(state.tracks[state.idx]); showTrack(); }
+  $('toggle').onclick = () => {
+    if (!spotify) return;
+    stopClip();
+    started ? spotify.togglePlay() : spotify.play();
+    started = true;
+  };
+  const advance = () => {
+    state.idx = (state.idx + 1) % state.tracks.length;
+    persist(); showTrack();
+    return loadTrack(state.tracks[state.idx]);
+  };
+  $('skip').onclick = () => { advance(); queue = []; out = []; set('idle'); };
+  $('clip3').onclick = () => clip(3);
+  $('clip5').onclick = () => clip(5);
 
   const key = p => state.mode ? 't' + p.team : p.id;
   const label = id => {
@@ -232,7 +265,7 @@ function startHost(state) {
   function update() {
     const views = {
       idle: ['Todo listo', song ? 'Subí el volumen y dale play.' : 'Hacé la pregunta y habilitá.'],
-      open: ['¡Pulsen!', song ? 'La canción está sonando.' : 'El primero que toca, responde.'],
+      open: ['¡Pulsen!', song ? '¿Qué canción es?' : 'El primero que toca, responde.'],
       answer: ['¡' + (queue[0] ? label(queue[0]) : '') + '!', queue.length > 1 ? 'Después: ' + queue.slice(1).map(label).join(', ') : 'Tiene que responder.'],
       wrong: ['No era', last + ' pierde un punto. ¿Quién más?'],
       won: ['¡Acertó!', last + ' suma un punto.'],
@@ -242,7 +275,8 @@ function startHost(state) {
     [$('title').textContent, $('sub').textContent] = views[phase];
     const over = phase === 'won' || phase === 'none';
     $('go').classList.toggle('hide', !(phase === 'idle' || over));
-    $('go').textContent = over ? (song ? 'Siguiente canción' : 'Siguiente pregunta') : (song ? 'Que suene la canción' : 'Habilitar pulsadores');
+    $('go').textContent = song ? 'Que suene la canción' : over ? 'Siguiente pregunta' : 'Habilitar pulsadores';
+    $('clips').classList.toggle('hide', !(song && (phase === 'open' || phase === 'wrong')));
     $('judge').classList.toggle('hide', phase !== 'answer');
     $('nobody').classList.toggle('hide', !(phase === 'open' || phase === 'wrong'));
     $('status').textContent = Object.keys(conns).length + ' conectados';
@@ -263,14 +297,18 @@ function startHost(state) {
   function set(p, cls) { phase = p; flash($('board'), cls); update(); }
 
   $('go').onclick = () => {
-    if (phase === 'won' || phase === 'none') { state.round++; persist(); queue = []; out = []; set('idle'); return; }
-    sound('go'); play(); set('open');
+    const over = phase === 'won' || phase === 'none';
+    if (over) { state.round++; persist(); queue = []; out = []; }
+    if (!song) { if (over) return set('idle'); sound('go'); return set('open'); }
+    const changed = over && advance();
+    clip(3, changed);
+    set('open');
   };
   $('yes').onclick = () => {
     const id = queue[0], k = key(state.players[id]);
     state.scores[k] = (state.scores[k] || 0) + 1;
     state.winner = k; last = label(id); persist();
-    sound('good'); confetti(); play(); set('won', 'good');
+    sound('good'); confetti(); stopClip(); spotify && spotify.resume(); set('won', 'good');
   };
   $('no').onclick = () => {
     const id = queue.shift(), k = key(state.players[id]);
@@ -278,9 +316,9 @@ function startHost(state) {
     out.push(k); last = label(id); persist();
     sound('bad');
     if (queue.length) return set('answer', 'bad');
-    play(); set('wrong', 'bad');
+    set('wrong', 'bad');
   };
-  $('nobody').onclick = () => { queue = []; sound('none'); set('none'); };
+  $('nobody').onclick = () => { stopClip(); spotify && spotify.pause(); queue = []; sound('none'); set('none'); };
 
   const peer = new Peer(PREFIX + state.code);
   peer.on('open', update);
@@ -302,7 +340,7 @@ function startHost(state) {
         const k = key(state.players[id]);
         if (out.includes(k) || queue.some(q => key(state.players[q]) === k)) return;
         queue.push(id);
-        if (queue.length === 1) { sound('buzz'); spotify && spotify.pause(); set('answer'); } else update();
+        if (queue.length === 1) { sound('buzz'); stopClip(); spotify && spotify.pause(); set('answer'); } else update();
       }
     });
     conn.on('close', () => { if (conns[id] === conn) { delete conns[id]; update(); } });
@@ -399,15 +437,20 @@ $('enter').onclick = () => {
 };
 $('create').onclick = () => {
   const game = $('game').value, playlist = $('playlist').value.trim(), pass = $('newPass').value.trim().toLowerCase();
-  if (game === 'song' && !playlistUri(playlist)) return $('createMsg').textContent = 'Pegá un link válido de playlist de Spotify.';
+  const tracks = trackUris(playlist);
+  if (game === 'song' && !tracks.length) return $('createMsg').textContent = 'Pegá los links de las canciones (no el de la playlist).';
+  if ($('shuffle').checked) for (let i = tracks.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [tracks[i], tracks[j]] = [tracks[j], tracks[i]];
+  }
   if (!pass) return $('createMsg').textContent = 'Elegí una contraseña.';
   save('playlist', playlist);
   const mode = Number($('mode').value);
   const code = Math.random().toString(36).slice(2, 7).padEnd(5, 'x') + mode;
-  startHost({ code, pass, game, playlist, mode, round: 1, players: {}, scores: {} });
+  startHost({ code, pass, game, tracks, idx: 0, mode, round: 1, players: {}, scores: {} });
 };
 if (params.has('sala')) $('createCard').classList.add('hide');
-else { const saved = load('host'); if (saved && saved.pass) startHost(saved); }
+else { const saved = load('host'); if (saved && saved.pass && (saved.game !== 'song' || saved.tracks)) startHost(saved); }
 </script>
 </body>
 </html>
