@@ -21,6 +21,9 @@ button{font:inherit;font-weight:600;border:2px solid var(--ink);border-radius:12
 button.main{background:var(--accent);border-color:var(--accent);color:#fff}
 button.wide{width:100%}
 .hide{display:none!important}
+#table{list-style:none;padding:0;margin:0}
+#table li{display:flex;justify-content:space-between;padding:8px 10px;border-left:8px solid var(--c);border-radius:8px;margin:6px 0;background:#fff}
+#table li.me{font-weight:700;outline:3px solid var(--accent)}
 .small{font-size:.9rem;opacity:.85}
 #scores{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin-top:12px}
 .score{background:var(--cream);color:var(--ink);border-radius:12px;padding:8px;border-bottom:6px solid var(--c);overflow:hidden}
@@ -86,7 +89,7 @@ button.wide{width:100%}
   <button id="go" class="main wide"></button>
   <div id="judge" class="hide">
     <button id="yes" class="wide good">✔ Acertó (+1)</button>
-    <button id="no" class="wide bad">✘ No era (−1)</button>
+    <button id="no" class="wide bad">✘ No era</button>
   </div>
   <div id="clips" class="hide"><button id="clip3" class="wide">▶ Repetir 3 segundos</button><button id="clip5" class="wide">▶ Escuchar 5 segundos</button></div>
   <button id="nobody" class="wide hide">Nadie la sacó</button>
@@ -108,6 +111,7 @@ button.wide{width:100%}
     <button id="buzz" disabled aria-label="Pulsar">PULSAR</button>
     <div id="pPoints"></div>
   </div>
+  <div class="card"><h2>Tabla · gana el primero en llegar a 10</h2><ol id="table"></ol></div>
 </section>
 </main>
 
@@ -118,6 +122,7 @@ const $ = id => document.getElementById(id);
 const TEAMS = ['Rojo', 'Azul', 'Verde'];
 const COLORS = ['#e11d48', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2'];
 const PREFIX = 'pulsadores-fam-';
+const GOAL = 10;
 const params = new URLSearchParams(location.search);
 const show = id => ['home','host','play'].forEach(s => $(s).classList.toggle('hide', s !== id));
 const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -240,10 +245,16 @@ function startHost(state) {
     return p.name + (state.mode ? ' (' + TEAMS[p.team] + ')' : '');
   };
 
-  function renderScores() {
-    const list = state.mode
+  function standings() {
+    return (state.mode
       ? TEAMS.slice(0, state.mode).map((t, i) => ({ key: 't' + i, name: 'Equipo ' + t, color: COLORS[i] }))
-      : Object.values(state.players).map((p, i) => ({ key: p.id, name: p.name, color: COLORS[i % 6] }));
+      : Object.values(state.players).map((p, i) => ({ key: p.id, name: p.name, color: COLORS[i % 6] }))
+    ).map(e => ({ ...e, points: state.scores[e.key] || 0 }));
+  }
+  const champion = () => standings().find(e => e.points >= GOAL);
+
+  function renderScores() {
+    const list = standings();
     $('scores').replaceChildren(...list.map(e => {
       const d = document.createElement('div');
       d.className = 'score';
@@ -263,40 +274,51 @@ function startHost(state) {
   }
 
   function update() {
+    const champ = champion();
+    if (champ && phase !== 'end') { phase = 'end'; queue = []; stopClip(); sound('good'); confetti(); }
+    else if (!champ && phase === 'end') phase = 'idle';
     const views = {
       idle: ['Todo listo', song ? 'Subí el volumen y dale play.' : 'Hacé la pregunta y habilitá.'],
       open: ['¡Pulsen!', song ? '¿Qué canción es?' : 'El primero que toca, responde.'],
       answer: ['¡' + (queue[0] ? label(queue[0]) : '') + '!', queue.length > 1 ? 'Después: ' + queue.slice(1).map(label).join(', ') : 'Tiene que responder.'],
-      wrong: ['No era', last + ' pierde un punto. ¿Quién más?'],
+      wrong: ['No era', last + ' no juega hasta la próxima. ¿Quién más?'],
       won: ['¡Acertó!', last + ' suma un punto.'],
-      none: ['Nadie la sacó', 'A la próxima.']
+      none: ['Nadie la sacó', 'A la próxima.'],
+      end: ['🏆 ¡Ganó ' + (champ ? champ.name : '') + '!', 'Llegó a ' + GOAL + ' puntos.']
     };
     $('round').textContent = (song ? 'Canción ' : 'Pregunta ') + state.round;
     [$('title').textContent, $('sub').textContent] = views[phase];
     const over = phase === 'won' || phase === 'none';
-    $('go').classList.toggle('hide', !(phase === 'idle' || over));
-    $('go').textContent = song ? 'Que suene la canción' : over ? 'Siguiente pregunta' : 'Habilitar pulsadores';
+    $('go').classList.toggle('hide', !(phase === 'idle' || over || phase === 'end'));
+    $('go').textContent = phase === 'end' ? 'Jugar de nuevo' : song ? 'Que suene la canción' : over ? 'Siguiente pregunta' : 'Habilitar pulsadores';
     $('clips').classList.toggle('hide', !(song && (phase === 'open' || phase === 'wrong')));
     $('judge').classList.toggle('hide', phase !== 'answer');
     $('nobody').classList.toggle('hide', !(phase === 'open' || phase === 'wrong'));
     $('status').textContent = Object.keys(conns).length + ' conectados';
     renderScores();
+    const table = standings().sort((a, b) => b.points - a.points);
     Object.entries(conns).forEach(([id, c]) => {
       const p = state.players[id], k = key(p);
       const place = queue.findIndex(q => key(state.players[q]) === k) + 1;
       let me = 'wait';
-      if (phase === 'won') me = k === state.winner ? 'won' : 'over';
+      if (phase === 'end') me = k === champ.key ? 'champion' : 'lost';
+      else if (phase === 'won') me = k === state.winner ? 'won' : 'over';
       else if (phase === 'none') me = 'over';
       else if (out.includes(k)) me = 'out';
       else if (place) me = place === 1 ? 'first' : 'queue';
       else if (phase !== 'idle') me = 'ready';
-      c.send({ type: 'state', me, place, points: state.scores[k] || 0 });
+      c.send({ type: 'state', me, place, points: state.scores[k] || 0, table: table.map(e => ({ name: e.name, points: e.points, color: e.color, mine: e.key === k })) });
     });
   }
 
   function set(p, cls) { phase = p; flash($('board'), cls); update(); }
 
   $('go').onclick = () => {
+    if (phase === 'end') {
+      state.scores = {}; state.round = 1; persist(); queue = []; out = [];
+      if (song) advance();
+      return set('idle');
+    }
     const over = phase === 'won' || phase === 'none';
     if (over) { state.round++; persist(); queue = []; out = []; }
     if (!song) { if (over) return set('idle'); sound('go'); return set('open'); }
@@ -312,7 +334,6 @@ function startHost(state) {
   };
   $('no').onclick = () => {
     const id = queue.shift(), k = key(state.players[id]);
-    state.scores[k] = (state.scores[k] || 0) - 1;
     out.push(k); last = label(id); persist();
     sound('bad');
     if (queue.length) return set('answer', 'bad');
@@ -356,8 +377,8 @@ function startHost(state) {
 /* ---------- JUGADOR ---------- */
 const PHONE = {
   wait: ['Atento…', 'Ya viene'], ready: ['¡Pulsá!', 'Si la sabés, tocá'], first: ['¡Sos primero!', 'Respondé ahora'],
-  queue: ['En la fila', ''], out: ['Perdiste un punto', 'Volvés en la próxima'],
-  won: ['¡Acertaste!', 'Sumaste un punto'], over: ['Ronda terminada', 'Preparate para la próxima']
+  queue: ['En la fila', ''], out: ['No era', 'Volvés en la próxima'],
+  won: ['¡Acertaste!', 'Sumaste un punto'], champion: ['🏆 ¡Ganaste!', 'Llegaste a 10'], lost: ['Fin del juego', 'Mirá la tabla'], over: ['Ronda terminada', 'Preparate para la próxima']
 };
 function startPlayer(me, code) {
   show('play');
@@ -389,11 +410,19 @@ function startPlayer(me, code) {
         [$('pTitle').textContent, $('pSub').textContent] = PHONE[d.me];
         if (d.me === 'queue') $('pSub').textContent = 'Llegaste ' + d.place + '°';
         $('buzz').disabled = d.me !== 'ready';
-        $('buzz').className = d.me === 'first' || d.me === 'won' ? 'win' : d.me === 'queue' ? 'queue' : '';
+        $('table').replaceChildren(...d.table.map(e => {
+          const li = document.createElement('li'), n = document.createElement('span'), pts = document.createElement('b');
+          n.textContent = e.name; pts.textContent = e.points;
+          li.style.setProperty('--c', e.color);
+          if (e.mine) li.className = 'me';
+          li.append(n, pts);
+          return li;
+        }));
+        $('buzz').className = d.me === 'first' || d.me === 'won' || d.me === 'champion' ? 'win' : d.me === 'queue' ? 'queue' : '';
         $('pPoints').textContent = 'Puntos: ' + d.points;
         if (d.me !== last) {
-          flash($('phone'), d.me === 'won' ? 'good' : d.me === 'out' ? 'bad' : '');
-          if (d.me === 'won') { sound('good'); confetti(); }
+          flash($('phone'), d.me === 'won' || d.me === 'champion' ? 'good' : d.me === 'out' ? 'bad' : '');
+          if (d.me === 'won' || d.me === 'champion') { sound('good'); confetti(); }
           if (d.me === 'out') sound('bad');
         }
         last = d.me;
