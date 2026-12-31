@@ -21,6 +21,11 @@ button{font:inherit;font-weight:600;border:2px solid var(--ink);border-radius:12
 button.main{background:var(--accent);border-color:var(--accent);color:#fff}
 button.wide{width:100%}
 .hide{display:none!important}
+summary{list-style:none;cursor:pointer;font-weight:600;text-align:center;background:#fff;border:2px solid var(--ink);border-radius:12px;padding:12px;margin-top:10px}
+summary::-webkit-details-marker{display:none}
+details[open] summary{background:var(--ink);color:#fff}
+details .card{margin:8px 0}
+details li{margin:6px 0}
 #table{list-style:none;padding:0;margin:0}
 #table li{display:flex;justify-content:space-between;padding:8px 10px;border-left:8px solid var(--c);border-radius:8px;margin:6px 0;background:#fff}
 #table li.me{font-weight:700;outline:3px solid var(--accent)}
@@ -52,6 +57,50 @@ button.wide{width:100%}
 <section id="home">
   <div class="hero"></div>
   <h1>Pulsadores</h1>
+  <details name="help"><summary>📖 Instrucciones para el host</summary><div class="card">
+    <h2>Cargar las canciones</h2>
+    <ol>
+      <li>En Spotify para computadora, abrí tu playlist.</li>
+      <li>Hacé clic en una canción y tocá Ctrl+A y Ctrl+C (en Mac, Cmd+A y Cmd+C).</li>
+      <li>En <b>Armar la sala</b>, pegá en <b>Canciones</b>.</li>
+      <li>Elegí el modo (individual o equipos) y una contraseña, y tocá <b>Crear sala</b>.</li>
+      <li>Invitá con el QR o con <b>Copiar invitación</b>.</li>
+    </ol>
+    <p>Iniciá sesión con Spotify Premium en este navegador y conectá un parlante. No cierres la página.</p>
+    <h2>Cada ronda: 2 intentos</h2>
+    <ol>
+      <li><b>Que suene la canción:</b> 3 segundos (primer intento).</li>
+      <li>Si nadie acierta, <b>Reiniciar intentos</b> y después <b>Escuchar 5 segundos</b> (segundo intento).</li>
+      <li>Si tampoco, <b>Nadie la sacó</b>. Con <b>Que suene la canción</b> pasás a la siguiente.</li>
+    </ol>
+    <h2>Botones</h2>
+    <ul>
+      <li><b>✔ Acertó:</b> suma 1 punto y el tema sigue sonando.</li>
+      <li><b>✘ No era:</b> no resta; queda afuera de ese intento.</li>
+      <li><b>Repetir 3 / Escuchar 5 segundos:</b> suena desde el inicio.</li>
+      <li><b>Tema completo / Pausa:</b> controla la música.</li>
+      <li><b>Saltar canción:</b> pasa a otra sin dar puntos.</li>
+      <li><b>− y +:</b> corrigen puntajes.</li>
+      <li><b>Jugar de nuevo:</b> puntajes en cero.</li>
+      <li><b>Cerrar sala:</b> borra la sala y los puntajes.</li>
+    </ul>
+    <p>Gana quien llega primero a 10 puntos. En modo equipos, el primer equipo.</p>
+    <p>En <b>Pulsador libre</b> no hay música: preguntás en voz alta y tocás <b>Habilitar pulsadores</b>.</p>
+  </div></details>
+  <details name="help"><summary>🙋 Instrucciones para jugadores</summary><div class="card">
+    <ol>
+      <li>Escaneá el QR, poné la contraseña y tu nombre, y tocá <b>Entrar a jugar</b>.</li>
+      <li>Cuando el pulsador esté rojo, tocalo si sabés la canción.</li>
+      <li>Verde: sos primero, respondé en voz alta. Amarillo: esperá tu turno.</li>
+    </ol>
+    <h2>Tenés 2 intentos por ronda</h2>
+    <ul>
+      <li><b>Primero:</b> con 3 segundos de canción.</li>
+      <li><b>Segundo:</b> con 5 segundos, si nadie acertó.</li>
+    </ul>
+    <p>Si fallás no perdés puntos, pero esperás al siguiente intento. En equipos, el intento es de todo el equipo.</p>
+    <p>Cada acierto vale 1 punto. ¡Gana quien llega a 10!</p>
+  </div></details>
   <div class="card">
     <h2>Entrar a jugar</h2>
     <label>Código <input id="code" autocapitalize="none" maxlength="6"></label>
