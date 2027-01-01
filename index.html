@@ -164,7 +164,105 @@ details li{margin:6px 0}
 </section>
 </main>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+/* Conexión por servidor intermedio (MQTT sobre WebSocket): evita la conexión directa entre celulares */
+const BROKER = 'wss://broker.emqx.io:8084/mqtt';
+const ROOT = 'fer-pulsadores/';
+function Peer(id) {
+  const host = !!id, me = id || 'j' + Math.random().toString(36).slice(2, 12);
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const emitter = o => { const h = {}; o.on = (e, f) => h[e] = f; o.emit = (e, a) => h[e] && h[e](a); return o; };
+  const self = emitter({ destroyed: false });
+  const links = {};
+  let ws, ping, target, client, buf = [];
+
+  const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+  function packet(type, body) {
+    let n = body.length; const len = [];
+    do { let d = n % 128; n = Math.floor(n / 128); len.push(n ? d | 128 : d); } while (n);
+    if (ws && ws.readyState === 1) ws.send(new Uint8Array([type, ...len, ...body]));
+  }
+  const publish = (topic, msg) => packet(0x30, [...str(ROOT + topic), ...enc.encode(JSON.stringify(msg))]);
+  const subscribe = topic => packet(0x82, [0, 1, ...str(ROOT + topic), 0]);
+
+  function onMessage(topic, m) {
+    if (host) {
+      if (m.t === 'syn') {
+        const c = links[m.from] = emitter({ open: true });
+        c.send = d => publish(me + '/to/' + m.from, { t: 'data', d });
+        self.emit('connection', c);
+        publish(me + '/to/' + m.from, { t: 'ack' });
+      } else if (links[m.from]) {
+        if (m.t === 'data') links[m.from].emit('data', m.d);
+        if (m.t === 'bye') { links[m.from].emit('close'); delete links[m.from]; }
+      }
+    } else if (client) {
+      if (m.t === 'ack') { client.open = true; client.emit('open'); }
+      else if (m.t === 'data') client.emit('data', m.d);
+      else if (m.t === 'gone') { client.open = false; client.emit('close'); }
+      else if (m.t === 'here') publish(target + '/up', { t: 'syn', from: me });
+    }
+  }
+
+  function read(data) {
+    buf = buf.concat(Array.from(new Uint8Array(data)));
+    for (;;) {
+      let len = 0, mult = 1, i = 1, d;
+      do { if (i >= buf.length) return; d = buf[i++]; len += (d & 127) * mult; mult *= 128; } while (d & 128);
+      if (buf.length < i + len) return;
+      const type = buf[0] >> 4, body = buf.slice(i, i + len);
+      buf = buf.slice(i + len);
+      if (type === 2) { // conectado al servidor
+        if (host) { subscribe(me + '/up'); publish(me + '/down', { t: 'here' }); }
+        else if (target) listen();
+        self.emit('open');
+      } else if (type === 3) {
+        const n = (body[0] << 8) + body[1];
+        try { onMessage(dec.decode(new Uint8Array(body.slice(2, 2 + n))), JSON.parse(dec.decode(new Uint8Array(body.slice(2 + n))))); } catch (e) { console.error(e); }
+      }
+    }
+  }
+
+  function listen() { subscribe(target + '/to/' + me); subscribe(target + '/down'); }
+
+  function open() {
+    buf = [];
+    ws = new WebSocket(BROKER, 'mqtt');
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => {
+      // Aviso que envía el servidor si este dispositivo se desconecta
+      const topic = ROOT + (host ? me + '/down' : (target || 'nadie') + '/up');
+      const will = JSON.stringify(host ? { t: 'gone' } : { t: 'bye', from: me });
+      packet(0x10, [...str('MQTT'), 4, 0x06, 0, 30, ...str(me + Math.random().toString(36).slice(2, 7)), ...str(topic), ...str(will)]);
+      ping = setInterval(() => packet(0xC0, []), 20000);
+    };
+    ws.onmessage = e => read(e.data);
+    ws.onclose = () => {
+      clearInterval(ping);
+      if (self.destroyed) return;
+      if (client) { client.open = false; client.emit('close'); }
+      self.emit('disconnected');
+      if (host) { self.emit('error', { type: 'sin servidor, reintentando' }); setTimeout(() => !self.destroyed && open(), 1500); }
+    };
+  }
+
+  self.connect = to => {
+    target = to;
+    client = emitter({ open: false });
+    client.send = d => publish(target + '/up', { t: 'data', from: me, d });
+    listen();
+    publish(target + '/up', { t: 'syn', from: me });
+    return client;
+  };
+  self.reconnect = () => {};
+  self.destroy = () => {
+    if (target) publish(target + '/up', { t: 'bye', from: me });
+    self.destroyed = true; clearInterval(ping); ws.close();
+  };
+  open();
+  return self;
+}
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 const $ = id => document.getElementById(id);
